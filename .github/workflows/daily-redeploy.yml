@@ -5,8 +5,6 @@ on:
     # 每天北京时间 08:30 自动运行（UTC 00:30）
     - cron: "30 0 * * *"
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 permissions:
   contents: write
@@ -18,28 +16,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Trigger Vercel Deploy Hook
+      - name: Trigger redeploy (Deploy Hook or 50-day keepalive push)
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
         run: |
-          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
-            echo "错误: 未找到 VERCEL_DEPLOY_HOOK，请检查 Secrets 配置！"
-            exit 1
+          # 保活周期：50 天（86400 秒/天），低于 GitHub 60 天无提交休眠阈值
+          KEEPALIVE_DAYS=50
+          SECONDS_PER_DAY=86400
+          KEEPALIVE_INTERVAL_SECONDS=$((KEEPALIVE_DAYS * SECONDS_PER_DAY))
+
+          LAST_COMMIT_TS=$(git log -1 --format=%ct)
+          NOW_TS=$(date +%s)
+          ELAPSED_SECONDS=$((NOW_TS - LAST_COMMIT_TS))
+
+          if [ "$ELAPSED_SECONDS" -ge "$KEEPALIVE_INTERVAL_SECONDS" ]; then
+            echo "距离上次提交已满 ${KEEPALIVE_DAYS} 天，本次通过 git push 保活并触发 Vercel 部署..."
+            current_time=$(date "+%Y-%m-%d %H:%M:%S")
+            echo "Last active: $current_time" > .github/keepalive.txt
+            git config --global user.name "Sherwood1"
+            git config --global user.email "137753051@qq.com"
+            git add .github/keepalive.txt
+            git commit -m "chore: auto redeploy heartbeat [skip ci]"
+            git push
+          else
+            echo "未满 ${KEEPALIVE_DAYS} 天，仅通过 Deploy Hook 触发 Vercel 部署..."
+            if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
+              echo "错误: 未找到 VERCEL_DEPLOY_HOOK，请检查 Secrets 配置！"
+              exit 1
+            fi
+            curl -fsS -X POST "$VERCEL_DEPLOY_HOOK"
+            echo "触发完成！"
           fi
-          echo "正在触发 Vercel 重新构建部署..."
-          curl -X POST "$VERCEL_DEPLOY_HOOK"
-          echo "触发完成！"
-
-      # 暂时注释掉心跳提交与 git push，避免触发 Vercel 重复构建，仅保留 Deploy Hook 触发
-      # - name: Update keepalive timestamp
-      #   run: |
-      #     current_time=$(date "+%Y-%m-%d %H:%M:%S")
-      #     echo "Last active: $current_time" > .github/keepalive.txt
-
-      # - name: Commit and push changes
-      #   run: |
-      #     git config --global user.name "Sherwood1"
-      #     git config --global user.email "137753051@qq.com"
-      #     git add .github/keepalive.txt
-      #     git commit -m "chore: auto redeploy heartbeat [skip ci]" || echo "No changes to commit"
-      #     git push
