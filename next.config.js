@@ -69,7 +69,10 @@ const preBuild = (function () {
   const sessionFile = path.join(notionCacheRoot, 'build-session.json')
   const sessionId = `${process.env.npm_lifecycle_event}-${Date.now()}-${process.pid}`
 
+  const dataCacheDir = path.join(notionCacheRoot, 'data')
   fs.rmSync(prefetchDir, { recursive: true, force: true })
+  // 每次构建前清空本地 Notion 数据缓存，避免 Vercel 还原构建缓存后一直复用旧文章数据
+  fs.rmSync(dataCacheDir, { recursive: true, force: true })
   fs.mkdirSync(notionCacheRoot, { recursive: true })
   fs.writeFileSync(
     sessionFile,
