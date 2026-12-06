@@ -1,9 +1,10 @@
 name: Daily Auto Redeploy
 
 on:
-  schedule:
-    # 每天北京时间 08:30 自动运行（UTC 00:30）
-    - cron: "30 0 * * *"
+  # 已改为由 ai-news 推送 Notion 成功后实时触发 Vercel Deploy Hook，关闭定时避免重复构建
+  # schedule:
+  #   # 每天北京时间 08:30 自动运行（UTC 00:30）
+  #   - cron: "30 0 * * *"
   workflow_dispatch:
 
 permissions:
